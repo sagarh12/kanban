@@ -13,16 +13,35 @@ import {
 } from "@dnd-kit/core";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
-import { createId, initialData, moveCard, type BoardData } from "@/lib/kanban";
+import { moveCard, type BoardData, type Column } from "@/lib/kanban";
 
-export const KanbanBoard = () => {
-  const [board, setBoard] = useState<BoardData>(() => initialData);
+type KanbanBoardProps = {
+  board: BoardData;
+  username: string;
+  sidebarOpen: boolean;
+  onLogout: () => void;
+  onSidebarToggle: () => void;
+  onRenameColumn: (columnId: string, title: string) => void;
+  onAddCard: (columnId: string, title: string, details: string) => void;
+  onDeleteCard: (columnId: string, cardId: string) => void;
+  onDragEnd: (columns: Column[], cardId: string, targetColumnId: string, cardOrder: string[]) => void;
+};
+
+export const KanbanBoard = ({
+  board,
+  username,
+  sidebarOpen,
+  onLogout,
+  onSidebarToggle,
+  onRenameColumn,
+  onAddCard,
+  onDeleteCard,
+  onDragEnd,
+}: KanbanBoardProps) => {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 6 },
-    })
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
 
   const cardsById = useMemo(() => board.cards, [board.cards]);
@@ -35,58 +54,14 @@ export const KanbanBoard = () => {
     const { active, over } = event;
     setActiveCardId(null);
 
-    if (!over || active.id === over.id) {
-      return;
+    if (!over || active.id === over.id) return;
+
+    const newColumns = moveCard(board.columns, active.id as string, over.id as string);
+    const targetCol = newColumns.find((c) => c.cardIds.includes(active.id as string));
+
+    if (targetCol) {
+      onDragEnd(newColumns, active.id as string, targetCol.id, targetCol.cardIds);
     }
-
-    setBoard((prev) => ({
-      ...prev,
-      columns: moveCard(prev.columns, active.id as string, over.id as string),
-    }));
-  };
-
-  const handleRenameColumn = (columnId: string, title: string) => {
-    setBoard((prev) => ({
-      ...prev,
-      columns: prev.columns.map((column) =>
-        column.id === columnId ? { ...column, title } : column
-      ),
-    }));
-  };
-
-  const handleAddCard = (columnId: string, title: string, details: string) => {
-    const id = createId("card");
-    setBoard((prev) => ({
-      ...prev,
-      cards: {
-        ...prev.cards,
-        [id]: { id, title, details: details || "No details yet." },
-      },
-      columns: prev.columns.map((column) =>
-        column.id === columnId
-          ? { ...column, cardIds: [...column.cardIds, id] }
-          : column
-      ),
-    }));
-  };
-
-  const handleDeleteCard = (columnId: string, cardId: string) => {
-    setBoard((prev) => {
-      return {
-        ...prev,
-        cards: Object.fromEntries(
-          Object.entries(prev.cards).filter(([id]) => id !== cardId)
-        ),
-        columns: prev.columns.map((column) =>
-          column.id === columnId
-            ? {
-                ...column,
-                cardIds: column.cardIds.filter((id) => id !== cardId),
-              }
-            : column
-        ),
-      };
-    });
   };
 
   const activeCard = activeCardId ? cardsById[activeCardId] : null;
@@ -107,17 +82,38 @@ export const KanbanBoard = () => {
                 Kanban Studio
               </h1>
               <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--gray-text)]">
-                Keep momentum visible. Rename columns, drag cards between stages,
-                and capture quick notes without getting buried in settings.
+                Keep momentum visible. Rename columns, drag cards between stages, and capture quick
+                notes without getting buried in settings.
               </p>
             </div>
-            <div className="rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] px-5 py-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]">
-                Focus
-              </p>
-              <p className="mt-2 text-lg font-semibold text-[var(--primary-blue)]">
-                One board. Five columns. Zero clutter.
-              </p>
+            <div className="flex flex-col items-end gap-3">
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-[var(--gray-text)]">{username}</span>
+                <button
+                  onClick={onLogout}
+                  className="rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold text-[var(--gray-text)] transition hover:border-[var(--navy-dark)] hover:text-[var(--navy-dark)]"
+                >
+                  Sign out
+                </button>
+                <button
+                  onClick={onSidebarToggle}
+                  className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
+                    sidebarOpen
+                      ? "bg-[var(--secondary-purple)] text-white"
+                      : "border border-[var(--stroke)] bg-white text-[var(--navy-dark)] hover:border-[var(--secondary-purple)] hover:text-[var(--secondary-purple)]"
+                  }`}
+                >
+                  AI Chat
+                </button>
+              </div>
+              <div className="rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] px-5 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]">
+                  Focus
+                </p>
+                <p className="mt-2 text-lg font-semibold text-[var(--primary-blue)]">
+                  One board. Five columns. Zero clutter.
+                </p>
+              </div>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-4">
@@ -144,10 +140,10 @@ export const KanbanBoard = () => {
               <KanbanColumn
                 key={column.id}
                 column={column}
-                cards={column.cardIds.map((cardId) => board.cards[cardId])}
-                onRename={handleRenameColumn}
-                onAddCard={handleAddCard}
-                onDeleteCard={handleDeleteCard}
+                cards={column.cardIds.map((id) => board.cards[id]).filter(Boolean)}
+                onRename={onRenameColumn}
+                onAddCard={onAddCard}
+                onDeleteCard={onDeleteCard}
               />
             ))}
           </section>

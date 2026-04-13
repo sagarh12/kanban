@@ -1,0 +1,23 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kanban-app
+    ports:
+      - "3000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///./kanban.db
+      - JWT_SECRET=${JWT_SECRET:-dev-secret-change-in-production}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - AI_MODEL=${AI_MODEL:-openai/gpt-oss-120b}
+      - DEBUG=False
+    volumes:
+      # Backend code (kanban.db is persisted here on the host)
+      - ./backend:/app
+    networks:
+      - kanban-network
+
+networks:
+  kanban-network:
+    driver: bridge
